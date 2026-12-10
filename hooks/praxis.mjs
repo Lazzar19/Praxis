@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -12,6 +12,7 @@ import { projectBrief } from "./brief.mjs";
 import { recallNote } from "./recall.mjs";
 import { classifyPath, ensureMap, isPluginProject, writeRecord } from "./record.mjs";
 import { syncState } from "./state.mjs";
+import { editPaths } from "./paths.mjs";
 import { protectMarkedEdit, recordPractice } from "./review.mjs";
 
 const EDIT_TOOLS = new Set(["Write", "StrReplace", "Delete", "EditNotebook", "Edit", "ApplyPatch"]);
@@ -179,13 +180,7 @@ export function rememberFile(text, filePath) {
 }
 
 export function editPath(input) {
-  const toolInput = input.tool_input;
-  if (!toolInput || typeof toolInput !== "object") return "";
-  for (const key of ["path", "file_path", "target_file", "filePath"]) {
-    const value = toolInput[key];
-    if (typeof value === "string" && value.length > 0) return value;
-  }
-  return "";
+  return editPaths(input)[0] ?? "";
 }
 
 function isNotesFile(filePath, root) {
@@ -355,20 +350,35 @@ function respond(command, input) {
   }
   const toolName = typeof input.tool_name === "string" ? input.tool_name : "";
   if (!EDIT_TOOLS.has(toolName)) return { permission: "allow" };
-  const filePath = editPath(input);
-  const notes = gateNotes(input, root, progress, filePath);
-  if (notes?.permission === "deny") return notes;
-  const gated = gateEdit(progress, filePath, root);
-  if (gated.permission === "deny") return gated;
-  if (!isNotesFile(filePath, root) && filePath.length > 0) {
+  const paths = editPaths(input);
+  const checked = paths.length > 0 ? paths : [""];
+  let sourcePath = "";
+  for (const filePath of checked) {
+    const notes = gateNotes(input, root, progress, filePath);
+    if (notes?.permission === "deny") return notes;
+    const gated = gateEdit(progress, filePath, root);
+    if (gated.permission === "deny") return gated;
+    if (filePath.length > 0 && !isNotesFile(filePath, root) && sourcePath.length === 0) sourcePath = filePath;
+  }
+  if (sourcePath.length > 0) {
     if (progress.bypass === "one-edit") writeFileSync(progressFile(root), clearBypass(text), "utf8");
     else if (progress.bypass === "one-file" && progress.file.length === 0) {
-      writeFileSync(progressFile(root), rememberFile(text, relativeEdit(root, filePath)), "utf8");
+      writeFileSync(progressFile(root), rememberFile(text, relativeEdit(root, sourcePath)), "utf8");
     }
   }
   const guarded = protectMarkedEdit(root, input);
   if (existsSync(path.join(root, ".praxis"))) syncState(root, parseProgress(readProgress(root)));
   return guarded;
+}
+
+function captureInput(raw) {
+  const file = process.env.PRAXIS_DEBUG_INPUT;
+  if (typeof file !== "string" || file.length === 0) return;
+  try {
+    appendFileSync(file, raw.endsWith("\n") ? raw : `${raw}\n`);
+  } catch {
+    // A capture path must not change the hook result.
+  }
 }
 
 async function main() {
@@ -381,6 +391,7 @@ async function main() {
     });
     process.stdin.on("end", () => resolve(body));
   });
+  captureInput(raw);
   let input = {};
   try {
     input = raw.trim().length > 0 ? JSON.parse(raw) : {};
