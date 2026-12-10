@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { parseDecisions } from "../hooks/record.mjs";
+import { functionSpan } from "../hooks/review.mjs";
 
 const directories: string[] = [];
 const hook = path.resolve("hooks/praxis.mjs");
@@ -270,5 +271,22 @@ Matched: yes
     assert.match(report, /## Where the data lives/);
     assert.match(report, /Function: saveNote in src\/store\.ts/);
     assert.match(report, /Matched: yes/);
+  });
+
+  it("finds a brace span and a python span around a marker", () => {
+    const source = "export function saveNote(): string {\n  return \"\";\n}\n";
+    const span = functionSpan(source, source.indexOf("return"), "src/store.ts");
+    assert.ok(span);
+    assert.equal(source.slice(span.start, span.end + 1), "{\n  return \"\";\n}");
+    assert.equal(functionSpan("no braces here", 0, "src/store.ts"), null);
+
+    const python = "def save_note():\n    return None\n\ndef other():\n    return 1\n";
+    const pythonSpan = functionSpan(python, python.indexOf("return None"), "src/store.py");
+    assert.ok(pythonSpan);
+    const body = python.slice(pythonSpan.start, pythonSpan.end + 1);
+    assert.match(body, /def save_note/);
+    assert.match(body, /return None/);
+    assert.doesNotMatch(body, /def other/);
+    assert.equal(functionSpan(python, python.indexOf("return None"), "README.md"), null);
   });
 });
