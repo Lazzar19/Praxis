@@ -82,15 +82,15 @@ describe("prediction and review", () => {
       },
     }) as { permission: string; agent_message?: string };
     assert.equal(denied.permission, "deny");
-    assert.match(denied.agent_message ?? "", /Do not remove TODO\(praxis:Where the data lives\)/);
+    assert.match(denied.agent_message ?? "", /Edit outside its body, or ask them to write it/);
     assert.match(readFileSync(path.join(project, "src", "store.ts"), "utf8"), /TODO\(praxis:Where the data lives\)/);
 
     const allowed = run("gate", project, {
       tool_name: "StrReplace",
       tool_input: {
         path: "src/store.ts",
-        old_string: "export function saveNote(): string {",
-        new_string: "export function saveNote(): string {",
+        old_string: "export function saveNote(): string",
+        new_string: "export function saveNote(): string",
       },
     }) as { permission: string };
     assert.equal(allowed.permission, "allow");
@@ -288,5 +288,66 @@ Matched: yes
     assert.match(body, /return None/);
     assert.doesNotMatch(body, /def other/);
     assert.equal(functionSpan(python, python.indexOf("return None"), "README.md"), null);
+  });
+
+  it("denies a body edit inside a marked function and allows one above it", () => {
+    const project = tempProject();
+    writeDecision(project);
+    writeFileSync(path.join(project, "src", "store.ts"), `const started = true;
+export function saveNote(): string {
+  const notes = [];
+  // TODO(praxis:Where the data lives)
+  return notes;
+}
+`);
+    const denied = run("gate", project, {
+      tool_name: "StrReplace",
+      tool_input: {
+        path: "src/store.ts",
+        old_string: "const notes = [];",
+        new_string: "const notes = [\"kept\"];",
+      },
+    }) as { permission: string; agent_message?: string };
+    assert.equal(denied.permission, "deny");
+    assert.match(denied.agent_message ?? "", /Edit outside its body, or ask them to write it/);
+
+    const allowed = run("gate", project, {
+      tool_name: "StrReplace",
+      tool_input: {
+        path: "src/store.ts",
+        old_string: "const started = true;",
+        new_string: "const started = false;",
+      },
+    }) as { permission: string };
+    assert.equal(allowed.permission, "allow");
+
+    writeFileSync(path.join(project, "src", "store.py"), `module_ready = True
+
+def save_note():
+    notes = []
+    # TODO(praxis:Where the data lives)
+    return notes
+`);
+    const pythonDenied = run("gate", project, {
+      tool_name: "StrReplace",
+      tool_input: {
+        path: "src/store.py",
+        old_string: "return notes",
+        new_string: "return []",
+      },
+    }) as { permission: string };
+    assert.equal(pythonDenied.permission, "deny");
+    const pythonAllowed = run("gate", project, {
+      tool_name: "StrReplace",
+      tool_input: {
+        path: "src/store.py",
+        old_string: "module_ready = True",
+        new_string: "module_ready = False",
+      },
+    }) as { permission: string };
+    assert.equal(pythonAllowed.permission, "allow");
+
+    const started = run("session", project) as { additional_context?: string };
+    assert.match(started.additional_context ?? "", /save_note in src\/store\.py is in progress/);
   });
 });
