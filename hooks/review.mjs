@@ -1,12 +1,21 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { editPaths } from "./paths.mjs";
 import { isSourcePath, listCodeFiles, parseDecisions } from "./record.mjs";
 
 const MARKER = /TODO\(praxis:([^)]+)\)(?::[ \t]*([^\n]*))?/g;
 
 export function protectMarkedEdit(root, input) {
-  const filePath = inputPath(input);
-  if (filePath.length === 0 || isNotes(root, filePath) || !isSourcePath(filePath)) return { permission: "allow" };
+  const paths = editPaths(input);
+  for (const filePath of paths) {
+    const decision = protectMarkedPath(root, input, filePath);
+    if (decision.permission === "deny") return decision;
+  }
+  return { permission: "allow" };
+}
+
+function protectMarkedPath(root, input, filePath) {
+  if (filePath.length === 0 || isNotes(root, filePath) || !guardedPath(filePath)) return { permission: "allow" };
   const absolute = path.resolve(root, filePath);
   let current = "";
   try {
@@ -26,6 +35,10 @@ export function protectMarkedEdit(root, input) {
     };
   }
   return { permission: "allow" };
+}
+
+function guardedPath(filePath) {
+  return isSourcePath(filePath) || path.extname(filePath).toLowerCase() === ".ipynb";
 }
 
 export function recordPractice(root) {
@@ -143,6 +156,66 @@ function sameMark(live, mark) {
   return live.topic === mark.topic
     && live.functionName === mark.functionName
     && live.description === (mark.description ?? "");
+}
+
+const BRACE_EXT = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".java", ".go", ".rs", ".cs", ".cpp", ".cc", ".c", ".h", ".hpp", ".swift", ".kt", ".php"]);
+
+export function functionSpan(source, markerIndex, filePath) {
+  const ext = path.extname(String(filePath ?? "")).toLowerCase();
+  if (ext === ".py") return pythonSpan(source, markerIndex);
+  if (BRACE_EXT.has(ext)) return braceSpan(source, markerIndex);
+  return null;
+}
+
+function braceSpan(source, markerIndex) {
+  const open = source.lastIndexOf("{", markerIndex);
+  if (open === -1) return null;
+  let depth = 0;
+  for (let cursor = open; cursor < source.length; cursor += 1) {
+    if (source[cursor] === "{") depth += 1;
+    else if (source[cursor] === "}") {
+      depth -= 1;
+      if (depth === 0) return { start: open, end: cursor };
+    }
+  }
+  return null;
+}
+
+function pythonSpan(source, markerIndex) {
+  const starts = [0];
+  for (let index = 0; index < source.length; index += 1) {
+    if (source[index] === "\n") starts.push(index + 1);
+  }
+  let markerLine = starts.length - 1;
+  for (let index = 0; index < starts.length; index += 1) {
+    const next = index + 1 < starts.length ? starts[index + 1] : source.length + 1;
+    if (markerIndex < next) {
+      markerLine = index;
+      break;
+    }
+  }
+  const lineText = (index) => source.slice(starts[index], starts[index + 1] ?? source.length).replace(/\r?\n$/, "");
+  let defLine = -1;
+  for (let index = markerLine; index >= 0; index -= 1) {
+    if (/^[ \t]*(?:async[ \t]+)?def[ \t]+/.test(lineText(index))) {
+      defLine = index;
+      break;
+    }
+  }
+  if (defLine === -1) return null;
+  const indent = (/^[ \t]*/.exec(lineText(defLine)) ?? [""])[0].length;
+  let last = defLine;
+  for (let index = defLine + 1; index < starts.length; index += 1) {
+    const text = lineText(index);
+    if (text.trim().length === 0) continue;
+    const lineIndent = (/^[ \t]*/.exec(text) ?? [""])[0].length;
+    if (lineIndent > indent) last = index;
+    else break;
+  }
+  const endExclusive = last + 1 < starts.length ? starts[last + 1] : source.length;
+  const end = endExclusive - 1;
+  if (end < starts[defLine]) return null;
+  return { start: starts[defLine], end };
 }
 
 function isPartialBody(source, index) {
@@ -342,16 +415,6 @@ function firstString(toolInput, keys) {
     if (typeof value === "string") return value;
   }
   return null;
-}
-
-function inputPath(input) {
-  const toolInput = input.tool_input;
-  if (!toolInput || typeof toolInput !== "object") return "";
-  for (const key of ["path", "file_path", "target_file", "filePath"]) {
-    const value = toolInput[key];
-    if (typeof value === "string" && value.length > 0) return value;
-  }
-  return "";
 }
 
 function isNotes(root, filePath) {
