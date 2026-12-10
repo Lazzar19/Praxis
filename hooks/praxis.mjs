@@ -3,19 +3,21 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileS
 import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { sessionProblems } from "./consistency.mjs";
+import { currentDecision, decisionGaps, sessionProblems } from "./consistency.mjs";
 import { writeExports } from "./export.mjs";
 import { writeTimeline } from "./timeline.mjs";
 import { learningNote, progressNote, rememberProgress } from "./learn.mjs";
 import { runMarkedTests } from "./tests.mjs";
 import { projectBrief } from "./brief.mjs";
 import { recallNote } from "./recall.mjs";
-import { classifyPath, ensureMap, isPluginProject, writeRecord } from "./record.mjs";
+import { classifyPath, ensureMap, isPluginProject, parseDecisions, writeRecord } from "./record.mjs";
 import { syncState } from "./state.mjs";
 import { editPaths } from "./paths.mjs";
 import { protectMarkedEdit, recordPractice } from "./review.mjs";
 
 const EDIT_TOOLS = new Set(["Write", "StrReplace", "Delete", "EditNotebook", "Edit", "ApplyPatch"]);
+
+export const ENFORCE_DECISIONS = true;
 
 const BYPASS_SCOPES = "none|one-step|one-edit|one-file|one-build-step|documentation-only|test-only";
 
@@ -135,6 +137,41 @@ export function gateEdit(progress, filePath, root) {
     user_message: `Praxis is waiting on an open decision: ${topic}.`,
     agent_message: `Do not edit project files until the student confirms "${topic}". You may update .praxis/progress.md. Set Bypass to one-step only when they asked to do just this step without questions. That bypass covers one step.`,
   };
+}
+
+export function gateDecision(progress, filePath, root) {
+  if (!ENFORCE_DECISIONS) return { permission: "allow" };
+  if (progress.praxis === "off" || progress.status === "off") return { permission: "allow" };
+  if (progress.bypass !== "none" || progress.status !== "confirmed") return { permission: "allow" };
+  if (isNotesFile(filePath, root)) return { permission: "allow" };
+  const current = currentDecision(readDecisions(root), progress);
+  if (!current) {
+    return {
+      permission: "deny",
+      user_message: "Praxis needs the decision recorded before this edit.",
+      agent_message: "Record the decision in .praxis/decisions.md first.",
+    };
+  }
+  const gaps = decisionGaps(current);
+  if (gaps.length === 0) return { permission: "allow" };
+  return {
+    permission: "deny",
+    user_message: `Praxis is missing ${gaps.join(", ")} on the current decision.`,
+    agent_message: `The current decision is missing ${gaps.join(", ")}.`,
+  };
+}
+
+function readDecisions(root) {
+  try {
+    return parseDecisions(readFileSync(path.join(root, ".praxis", "decisions.md"), "utf8")).decisions;
+  } catch {
+    return [];
+  }
+}
+
+function progressForEdit(progress) {
+  if (progress.praxis === "on" && progress.status === null) return { ...progress, status: "pending" };
+  return progress;
 }
 
 function bypassDecision(progress, filePath, root) {
@@ -356,8 +393,10 @@ function respond(command, input) {
   for (const filePath of checked) {
     const notes = gateNotes(input, root, progress, filePath);
     if (notes?.permission === "deny") return notes;
-    const gated = gateEdit(progress, filePath, root);
+    const gated = gateEdit(progressForEdit(progress), filePath, root);
     if (gated.permission === "deny") return gated;
+    const recorded = gateDecision(progress, filePath, root);
+    if (recorded.permission === "deny") return recorded;
     if (filePath.length > 0 && !isNotesFile(filePath, root) && sourcePath.length === 0) sourcePath = filePath;
   }
   if (sourcePath.length > 0) {
