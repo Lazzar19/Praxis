@@ -84,6 +84,10 @@ Status: pending
 Topic: the open beat
 Decision ID: the id, once a decision has one
 Bypass: none
+Level: beginner, intermediate, or advanced, once they answer
+Adapt: off, once they turn adaptation off
+Progress: on, once they opt in
+Tests: run, once they ask to run tests for the marked function
 
 The open beat is their sentence, the problem, or the proposal, whichever is unfinished. Set Status to confirmed only after the student confirms that step. Set Bypass to one-step only when they asked to do just this step without questions. The bypass covers that one step, then it returns to none. Do not invent a reason they did not write.
 
