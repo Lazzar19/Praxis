@@ -75,7 +75,7 @@ function publishReview(root) {
     const verdict = verdictFor(verdicts, mark, marks, decision);
     if (!verdict) {
       const name = mark.functionName.length > 0 ? mark.functionName : "the marked function";
-      waiting.push(`Review ${name} in ${mark.file} against the decision "${decision.topic}". Quote the choice, the reason, and the prediction. Say whether the result matched their sentence. Record it in .praxis/review.md as Matched: yes, partial, no, or blocked. Record Decision alignment and Prediction alignment. List the evidence from the code. When Matched is partial, no, or blocked, add one Next question. Do not rewrite the function.`);
+      waiting.push(`Review ${name} in ${mark.file} against the decision "${decision.topic}". Quote the choice, the reason, and the prediction. Say whether the result matched their sentence. Record it in .praxis/review.md as Matched: yes, partial, no, or blocked. Record Decision alignment and Prediction alignment. List the evidence from the code. When Matched is partial, no, or blocked, add one Next question. Do not rewrite the function. Write the result to .praxis/review.md as a ## Review block with Topic, Decision ID, Function, both alignments, Matched, Evidence, and Next question, then ## End.`);
       continue;
     }
     sections.push(renderSection(decision, mark, verdict));
