@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, it } from "node:test";
@@ -101,5 +101,58 @@ export function listNotes(): string {
         new_string: "export function listNotes(): string {\n  return \"\";\n}",
       },
     }).permission, "deny");
+  });
+
+  it("denies a patch or notebook edit that hits a marker", () => {
+    const project = tempProject();
+    note(project, "Status: confirmed\nTopic: where the data lives\nBypass: none\n");
+    writeFileSync(path.join(project, "src", "store.ts"), "export const mark = \"TODO(praxis:Where the data lives)\";\n");
+    const remove = [
+      "*** Begin Patch",
+      "*** Update File: src/store.ts",
+      "@@",
+      "-export const mark = \"TODO(praxis:Where the data lives)\";",
+      "+export const mark = \"done\";",
+      "*** End Patch",
+    ].join("\n");
+    assert.equal(gate(project, { tool_name: "ApplyPatch", tool_input: { command: remove } }).permission, "deny");
+
+    writeFileSync(path.join(project, "src", "plain.ts"), "export const plain = true;\n");
+    const elsewhere = [
+      "*** Begin Patch",
+      "*** Update File: src/plain.ts",
+      "@@",
+      "-export const plain = true;",
+      "+export const plain = false;",
+      "*** End Patch",
+    ].join("\n");
+    assert.equal(gate(project, { tool_name: "ApplyPatch", tool_input: { patch: elsewhere } }).permission, "allow");
+
+    writeFileSync(path.join(project, "notes.ipynb"), "{\"cells\":[{\"source\":[\"# TODO(praxis:Where the data lives)\\n\"]}]}\n");
+    assert.equal(gate(project, {
+      tool_name: "EditNotebook",
+      tool_input: {
+        target_notebook: "notes.ipynb",
+        cell_idx: 0,
+        is_new_cell: false,
+        cell_language: "python",
+        old_string: "# TODO(praxis:Where the data lives)\n",
+        new_string: "print('done')\n",
+      },
+    }).permission, "deny");
+  });
+
+  it("appends raw hook input only when PRAXIS_DEBUG_INPUT is a file", () => {
+    const project = tempProject();
+    note(project, "Status: confirmed\nTopic: where the data lives\nBypass: none\n");
+    const capture = path.join(project, "capture.log");
+    const input = { tool_name: "Write", tool_input: { path: "src/plain.ts", contents: "export const plain = true;\n" } };
+    const result = spawnSync(process.execPath, [hook, "gate"], {
+      input: JSON.stringify(input),
+      encoding: "utf8",
+      env: { ...process.env, CURSOR_PROJECT_DIR: project, PRAXIS_STATE_DIR: path.join(project, ".praxis-state"), PRAXIS_DEBUG_INPUT: capture },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(readFileSync(capture, "utf8"), /"tool_name":"Write"/);
   });
 });
