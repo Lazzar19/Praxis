@@ -20,6 +20,28 @@ function note(project: string, body: string): void {
   writeFileSync(path.join(project, ".praxis", "progress.md"), body);
 }
 
+function confirm(project: string): void {
+  note(project, "Status: confirmed\nTopic: where the data lives\nBypass: none\n");
+  writeFileSync(path.join(project, ".praxis", "decisions.md"), `## Decision
+Topic: where the data lives
+Their sentence:
+One file on this computer.
+Problem:
+The file can be overwritten.
+Reply:
+I would keep a copy.
+Proposal:
+A database next to the app.
+Options: keep theirs | take the proposal | mix the two
+Choice: keep theirs
+Reason:
+One file is enough for now.
+Prediction:
+It writes the note to a file.
+## End
+`);
+}
+
 function gate(project: string, input: unknown): { permission: string } {
   const result = spawnSync(process.execPath, [hook, "gate"], {
     input: JSON.stringify(input),
@@ -44,7 +66,7 @@ describe("hook edit matrix", () => {
     note(project, "Status: pending\nTopic: where the data lives\nBypass: one-step\n");
     assert.equal(gate(project, { tool_name: "Write", tool_input: { path: "src/app.ts", contents: "export const started = true;\n" } }).permission, "allow");
 
-    note(project, "Status: confirmed\nTopic: where the data lives\nBypass: none\n");
+    confirm(project);
     writeFileSync(path.join(project, "src", "store.ts"), "export const mark = \"TODO(praxis:Where the data lives)\";\n");
     assert.equal(gate(project, { tool_name: "Write", tool_input: { path: "src/plain.ts", contents: "export const plain = true;\n" } }).permission, "allow");
     assert.equal(gate(project, {
@@ -66,7 +88,7 @@ describe("hook edit matrix", () => {
     assert.equal(gate(project, { tool_name: "StrReplace", tool_input: { path: "src/missing.ts", old_string: "a", new_string: "b" } }).permission, "deny");
     assert.equal(gate(project, { tool_name: "Write", tool_input: { path: "src/new.ts", contents: "export const created = true;\n" } }).permission, "deny");
 
-    note(project, "Status: confirmed\nTopic: where the data lives\nBypass: none\n");
+    confirm(project);
     assert.equal(gate(project, { tool_name: "Write", tool_input: { path: "src/new.ts", contents: "export const created = true;\n" } }).permission, "allow");
     assert.equal(gate(project, { tool_name: "Write", tool_input: { path: "src/Store.ts", contents: "export const other = true;\n" } }).permission, "allow");
     writeFileSync(path.join(project, "src", "store.ts"), `export function saveNote(): string {
@@ -105,7 +127,7 @@ export function listNotes(): string {
 
   it("denies a patch or notebook edit that hits a marker", () => {
     const project = tempProject();
-    note(project, "Status: confirmed\nTopic: where the data lives\nBypass: none\n");
+    confirm(project);
     writeFileSync(path.join(project, "src", "store.ts"), "export const mark = \"TODO(praxis:Where the data lives)\";\n");
     const remove = [
       "*** Begin Patch",

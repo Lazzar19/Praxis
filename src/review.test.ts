@@ -36,9 +36,17 @@ function writeDecision(project: string): void {
 ## Decision
 Topic: Where the data lives
 Context: Where notes are stored.
-Options: one file | a database
-Choice: one file
+Options: keep theirs | take the proposal | mix the two
+Choice: keep theirs
 Date: 2026-11-09
+Their sentence:
+One file on the classroom computer.
+Problem:
+A classmate can open that file.
+Reply:
+I would split it later.
+Proposal:
+A database on the same machine.
 Reason:
 ${reason}
 Prediction:
@@ -118,7 +126,7 @@ Matched: yes
     const report = readFileSync(path.join(project, ".praxis", "report.md"), "utf8");
     assert.ok(report.includes(reason));
     assert.ok(report.includes(prediction));
-    assert.match(report, /Choice: one file/);
+    assert.match(report, /Choice: keep theirs/);
     assert.match(report, /Function: saveNote in src\/store\.ts/);
     assert.match(report, /Matched: yes/);
 
@@ -135,6 +143,24 @@ Matched: no
   it("allows a document to mention the mark", () => {
     const project = tempProject();
     writeFileSync(path.join(project, ".praxis", "progress.md"), "Status: confirmed\nTopic: The stack\nBypass: none\n");
+    writeFileSync(path.join(project, ".praxis", "decisions.md"), `## Decision
+Topic: The stack
+Their sentence:
+JavaScript in one file.
+Problem:
+A second language would split the class.
+Reply:
+I would keep one language.
+Proposal:
+Stay on JavaScript.
+Options: keep theirs | take the proposal | mix the two
+Choice: keep theirs
+Reason:
+The UI is already JavaScript.
+Prediction:
+The file stays one language.
+## End
+`);
     writeFileSync(path.join(project, "README.md"), "The mark looks like TODO(praxis:...).\n");
     const allowed = run("gate", project, {
       tool_name: "Write",
