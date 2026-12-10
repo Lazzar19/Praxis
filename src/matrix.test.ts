@@ -77,7 +77,7 @@ describe("hook edit matrix", () => {
     assert.equal(gate(project, {
       tool_name: "StrReplace",
       tool_input: { path: "src/store.ts", old_string: "return \"\";", new_string: "return \"notes\";" },
-    }).permission, "allow");
+    }).permission, "deny");
     assert.equal(gate(project, { tool_name: "Delete", tool_input: { path: "src/store.ts" } }).permission, "deny");
     assert.equal(gate(project, { tool_name: "Delete", tool_input: { path: "src/Store.ts" } }).permission, "allow");
 
