@@ -19,7 +19,11 @@ Schema 0 is copied to `state.json.bak` and migrated to schema 1. A newer schema 
 
 ## What can be blocked
 
-While `Status: pending`, these edit tools are refused for project files: Write, StrReplace, Delete, EditNotebook, Edit, and ApplyPatch. Notes under `.praxis/` are allowed. A bypass allows only the scope written in `progress.md`. Removing `TODO(praxis:…)` from a source file is refused even after the decision is confirmed.
+While `Status: pending`, these edit tools are refused for project files: Write, StrReplace, Delete, EditNotebook, Edit, and ApplyPatch. Notes under `.praxis/` are allowed. A bypass allows only the scope written in `progress.md`.
+
+After the decision is confirmed, an agent edit inside a marked function is still refused. For `StrReplace` and `Edit`, the refused region is the text the tool would replace when it overlaps the function span. For `Write`, the span from the current file must appear verbatim in the new contents. The span is the brace block for TypeScript, JavaScript, Java, Go, Rust, C#, and similar files, and the `def` block for Python. When a span cannot be found, the hook falls back to the marker count: a drop in `TODO(praxis:…)` is refused, including `Delete` of a file that still contains one. `ApplyPatch` and `EditNotebook` are refused when a named file already contains a marker, because those payloads are not applied to a new file body.
+
+Edits the student types in the editor, Tab completions, and inline edits do not pass through hooks, so a body can still appear without the model writing it. Shell is not gated.
 
 Praxis can block project edits while a learning decision is open.
 
