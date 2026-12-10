@@ -49,6 +49,47 @@ export function sessionProblems(root, progress) {
   return `Praxis found an inconsistent session:\n${problems.map((problem) => `- ${problem}`).join("\n")}\nRepair these notes before starting a new debate.`;
 }
 
+const GAP_FIELDS = [
+  ["sentence", "Their sentence"],
+  ["problem", "Problem"],
+  ["reply", "Reply"],
+  ["proposal", "Proposal"],
+  ["reason", "Reason"],
+  ["prediction", "Prediction"],
+];
+
+export function decisionGaps(decision) {
+  if (isLevelDecision(decision)) return [];
+  const gaps = [];
+  for (const [key, label] of GAP_FIELDS) {
+    if (typeof decision[key] !== "string" || decision[key].trim().length === 0) gaps.push(label);
+  }
+  if (!/keep|take|mix/i.test(decision.choice ?? "")) gaps.push("Choice");
+  return gaps;
+}
+
+export function currentDecision(decisions, progress) {
+  const decisionId = typeof progress.decisionId === "string" ? progress.decisionId : "";
+  if (decisionId.length > 0) {
+    const byId = decisions.find((decision) => decision.decisionId === decisionId);
+    if (byId) return byId;
+  }
+  const topic = typeof progress.topic === "string" ? progress.topic : "";
+  if (topic.length === 0) return null;
+  return decisions.find((decision) => decision.topic === topic) ?? null;
+}
+
+function isLevelDecision(decision) {
+  return /level/i.test(decision.topic ?? "")
+    && blank(decision.sentence)
+    && blank(decision.problem)
+    && blank(decision.proposal);
+}
+
+function blank(value) {
+  return typeof value !== "string" || value.trim().length === 0;
+}
+
 function matches(decision, token) {
   return decision.topic === token || (decision.decisionId.length > 0 && decision.decisionId === token);
 }
