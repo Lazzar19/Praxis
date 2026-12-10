@@ -25,7 +25,15 @@ function protectMarkedPath(root, input, filePath) {
   }
   const markers = markersIn(current);
   if (markers.length === 0) return { permission: "allow" };
+  const located = markersInSource(current);
   const next = nextContents(input, current);
+  if (spanTouched(input, current, next, located, filePath)) {
+    return {
+      permission: "deny",
+      user_message: `Praxis left ${markers[0]} for you to write.`,
+      agent_message: "The marked function is the student's. Edit outside its body, or ask them to write it.",
+    };
+  }
   if (next === null || markers.some((marker) => occurrences(next, marker) < occurrences(current, marker))) {
     const marker = markers[0];
     return {
@@ -35,6 +43,44 @@ function protectMarkedPath(root, input, filePath) {
     };
   }
   return { permission: "allow" };
+}
+
+function spanTouched(input, current, next, located, filePath) {
+  if (next === null) return false;
+  const tool = typeof input.tool_name === "string" ? input.tool_name : "";
+  const toolInput = input.tool_input && typeof input.tool_input === "object" ? input.tool_input : {};
+  for (const marker of located) {
+    const span = functionSpan(current, marker.index, filePath);
+    if (!span) continue;
+    if (tool === "Write") {
+      const text = current.slice(span.start, span.end + 1);
+      if (!next.includes(text)) return true;
+      continue;
+    }
+    if (tool !== "StrReplace" && tool !== "Edit") continue;
+    const oldString = firstString(toolInput, ["old_string", "old_str"]);
+    if (oldString === null || oldString.length === 0) continue;
+    const ranges = matchRanges(current, oldString, toolInput.replace_all === true);
+    if (ranges.some((range) => overlaps(range, span))) return true;
+  }
+  return false;
+}
+
+function matchRanges(source, needle, all) {
+  const ranges = [];
+  let from = 0;
+  while (from <= source.length) {
+    const at = source.indexOf(needle, from);
+    if (at === -1) return ranges;
+    ranges.push({ start: at, end: at + needle.length - 1 });
+    if (!all) return ranges;
+    from = at + needle.length;
+  }
+  return ranges;
+}
+
+function overlaps(range, span) {
+  return range.start <= span.end && range.end >= span.start;
 }
 
 function guardedPath(filePath) {
@@ -75,7 +121,7 @@ function publishReview(root) {
     const markerText = `TODO(praxis:${mark.topic})`;
     const live = markersInSource(source).find((item) => sameMark(item, mark));
     if (live && markerText.startsWith("TODO(praxis:")) {
-      if (isPartialBody(source, live.index)) {
+      if (isPartialBody(source, live.index, mark.file)) {
         const name = mark.functionName.length > 0 ? mark.functionName : "the marked function";
         waiting.push(`The student implementation of ${name} in ${mark.file} is in progress. The marker remains, so the learning boundary is still active. Offer the next small step. Do not write the rest of the function.`);
       }
@@ -218,28 +264,27 @@ function pythonSpan(source, markerIndex) {
   return { start: starts[defLine], end };
 }
 
-function isPartialBody(source, index) {
-  const open = source.lastIndexOf("{", index);
-  if (open === -1) return false;
-  let depth = 0;
-  let end = source.length;
-  for (let cursor = open; cursor < source.length; cursor += 1) {
-    if (source[cursor] === "{") depth += 1;
-    else if (source[cursor] === "}") {
-      depth -= 1;
-      if (depth === 0) {
-        end = cursor;
-        break;
-      }
-    }
+function bodyInside(source, span, filePath) {
+  if (path.extname(String(filePath ?? "")).toLowerCase() === ".py") {
+    const text = source.slice(span.start, span.end + 1);
+    const newline = text.indexOf("\n");
+    return newline === -1 ? "" : text.slice(newline + 1);
   }
-  const stripped = source.slice(open + 1, end)
+  return source.slice(span.start + 1, span.end);
+}
+
+function isPartialBody(source, index, filePath) {
+  const span = functionSpan(source, index, filePath);
+  if (!span) return false;
+  const ext = path.extname(String(filePath ?? "")).toLowerCase();
+  const comments = ext === ".py" ? /#[^\n]*/g : /\/\/[^\n]*/g;
+  const stripped = bodyInside(source, span, filePath)
     .replace(/throw\s+new\s+Error\(\s*(["'`])TODO\(praxis:[^)]+\)(?::[^\n]*?)?\1\s*\)\s*;?/g, "")
     .replace(/raise\s+NotImplementedError\(\s*(["'`])TODO\(praxis:[^)]+\)(?::[^\n]*?)?\1\s*\)/g, "")
     .replace(/panic\(\s*(["'`])TODO\(praxis:[^)]+\)(?::[^\n]*?)?\1\s*\)/g, "")
     .replace(/TODO\(praxis:[^)]+\)(?::[^\n]*)?/g, "")
     .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/\/\/[^\n]*/g, "")
+    .replace(comments, "")
     .replace(/[{}()\s;]/g, "");
   return stripped.length > 0;
 }
