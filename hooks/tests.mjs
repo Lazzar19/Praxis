@@ -5,15 +5,19 @@ import { classifyPath, isPluginProject, listCodeFiles } from "./record.mjs";
 
 const LIMIT_MS = 15000;
 const FILE_LIMIT = 3;
+const SUPPORTED_TEST = new Set([".js", ".mjs", ".cjs"]);
+const UNSUPPORTED_NOTE = "No supported test file names the marked function (JavaScript only). Nothing was run.";
 
 export function runMarkedTests(root, progress) {
   if (isPluginProject(root) || progress.tests === "off") return "";
   if (progress.tests === "done") return readText(path.join(root, ".praxis", "tests.md"));
   if (progress.tests !== "run") return "";
-  const files = relevantTests(root);
-  const note = files.length === 0
-    ? "Tests:\n- 0 passed\n- 0 failed\nNo test file names the marked function. The marked function was not changed."
-    : formatRun(execute(root, files));
+  const found = relevantTests(root);
+  const note = found.supported.length > 0
+    ? formatRun(execute(root, found.supported))
+    : found.unsupported
+      ? `Tests:\n${UNSUPPORTED_NOTE}`
+      : "Tests:\n- 0 passed\n- 0 failed\nNo test file names the marked function. The marked function was not changed.";
   writeFileSync(path.join(root, ".praxis", "tests.md"), `${note}\n`);
   const progressFile = path.join(root, ".praxis", "progress.md");
   const text = readText(progressFile);
@@ -24,14 +28,20 @@ export function runMarkedTests(root, progress) {
 
 function relevantTests(root) {
   const wanted = targets(root);
-  if (wanted.length === 0) return [];
-  const found = [];
+  if (wanted.length === 0) return { supported: [], unsupported: false };
+  const supported = [];
+  let unsupported = false;
   for (const file of listCodeFiles(root).files) {
-    if (classifyPath(file) !== "test" || found.length >= FILE_LIMIT) continue;
+    if (classifyPath(file) !== "test") continue;
     const source = readText(path.join(root, file));
-    if (wanted.some((name) => source.includes(name))) found.push(file);
+    if (!wanted.some((name) => source.includes(name))) continue;
+    if (!SUPPORTED_TEST.has(path.extname(file).toLowerCase())) {
+      unsupported = true;
+      continue;
+    }
+    if (supported.length < FILE_LIMIT) supported.push(file);
   }
-  return found;
+  return { supported, unsupported };
 }
 
 function targets(root) {
