@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { decisionMatches, reviewDecisionKey } from "./match.mjs";
 import { isPluginProject, parseDecisions } from "./record.mjs";
 
 export function recallNote(root, progress) {
@@ -26,28 +27,20 @@ function reviewedDecisions(root) {
   return decisions.filter((decision, index) => {
     if (isClosed(decisions, index)) return false;
     if (decision.prediction.trim().length === 0) return false;
-    const review = reviews.find((item) => item.topic === decision.topic || item.topic === decision.decisionId);
+    const review = reviews.find((item) => decisionMatches(decision, item.topic) || decisionMatches(decision, item.decisionId));
     return review && review.matched !== "blocked";
   });
 }
 
 function isClosed(decisions, index) {
   const decision = decisions[index];
-  return decisions.slice(index + 1).some((later) => namesEarlier(later.supersedes, decision));
-}
-
-function namesEarlier(value, decision) {
-  const token = typeof value === "string" ? value.trim() : "";
-  if (token.length === 0) return false;
-  return token === decision.topic || (decision.decisionId.length > 0 && token === decision.decisionId);
+  return decisions.slice(index + 1).some((later) => decisionMatches(decision, later.supersedes));
 }
 
 function recallFor(recalls, decision) {
   for (let index = recalls.length - 1; index >= 0; index -= 1) {
     const item = recalls[index];
-    if (item.topic === decision.topic || (decision.decisionId.length > 0 && item.topic === decision.decisionId) || (decision.decisionId.length > 0 && item.decisionId === decision.decisionId)) {
-      return item;
-    }
+    if (decisionMatches(decision, item.topic) || decisionMatches(decision, item.decisionId)) return item;
   }
   return undefined;
 }
@@ -55,10 +48,10 @@ function recallFor(recalls, decision) {
 function readReviews(text) {
   return text.split(/^## Review[ \t]*$/m).slice(1).map((block) => {
     const body = block.split(/^## End[ \t]*$/m)[0] ?? "";
-    const topic = field(body, "Topic");
+    const key = reviewDecisionKey(block);
     const matched = /^Matched:[ \t]*(yes|partial|no|blocked)[ \t]*$/im.exec(body)?.[1]?.toLowerCase() ?? "";
-    if (topic.length === 0 || matched.length === 0) return null;
-    return { topic, matched };
+    if ((key.topic.length === 0 && key.decisionId.length === 0) || matched.length === 0) return null;
+    return { topic: key.topic, decisionId: key.decisionId, matched };
   }).filter((review) => review !== null);
 }
 

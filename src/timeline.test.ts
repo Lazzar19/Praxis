@@ -82,4 +82,30 @@ Matched: no
     assert.match(started.additional_context ?? "", /open that file beside the chat/);
     assert.match(started.additional_context ?? "", /Do not paste the timeline into the chat/);
   });
+
+  it("shows Matched when the review topic is the decision id", () => {
+    const project = tempProject();
+    writeFileSync(path.join(project, ".praxis", "decisions.md"), `Goal: Family expense tracker
+
+## Decision
+Topic: Where the data lives
+Decision ID: storage-001
+Choice: take the proposal
+Date: 2026-11-16
+Reason:
+SQLite on the laptop
+Prediction:
+It returns the generated id.
+## End
+`);
+    writeFileSync(path.join(project, ".praxis", "review.md"), `## Review
+Topic: storage-001
+Matched: yes
+## End
+`);
+    writeFileSync(path.join(project, ".praxis", "progress.md"), "Status: confirmed\nTopic: Where the data lives\nDecision ID: storage-001\nBypass: none\n");
+    run("session", project);
+    const timeline = readFileSync(path.join(project, ".praxis", "timeline.md"), "utf8");
+    assert.match(timeline, /## 1\. Where the data lives[\s\S]*Matched:\*\* yes/);
+  });
 });

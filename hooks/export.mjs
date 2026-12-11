@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { practiceTotals } from "./learn.mjs";
+import { decisionMatches, findDecision, reviewDecisionKey } from "./match.mjs";
 import { isPluginProject, parseDecisions } from "./record.mjs";
 
 const VERDICT = "yes|partial|no|blocked";
@@ -63,19 +64,13 @@ function tally(reviews) {
 
 function portfolio(parsed, reviews) {
   const entries = parsed.decisions.map((decision, index) => {
-    const review = reviews.find((item) => item.topic === decision.topic || (decision.decisionId.length > 0 && item.decisionId === decision.decisionId));
+    const review = reviews.find((item) => decisionMatches(decision, item.topic) || decisionMatches(decision, item.decisionId));
     const matched = review ? `\nMatched: ${review.matched}` : "";
-    const later = parsed.decisions.slice(index + 1).find((item) => namesEarlier(item.supersedes, decision));
+    const later = parsed.decisions.slice(index + 1).find((item) => decisionMatches(decision, item.supersedes));
     const replaced = later ? `\nSuperseded by: ${later.topic}` : "";
     return `## ${decision.topic}\nChoice: ${decision.choice}\nReason: ${decision.reason}${matched}${replaced}`;
   });
   return `# Portfolio\n\nGoal: ${parsed.goal}\n\n${entries.join("\n\n")}\n`;
-}
-
-function namesEarlier(value, decision) {
-  const token = typeof value === "string" ? value.trim() : "";
-  if (token.length === 0) return false;
-  return token === decision.topic || (decision.decisionId.length > 0 && token === decision.decisionId);
 }
 
 function statsCsv(reviews) {
@@ -94,13 +89,13 @@ function csvCell(value) {
 function readReviews(text, decisions) {
   return text.split(/^## Review[ \t]*$/m).slice(1).map((block) => {
     const body = block.split(/^## End[ \t]*$/m)[0] ?? "";
-    const topic = field(body, "Topic");
+    const key = reviewDecisionKey(block);
     const matched = value(body, "Matched");
-    if (topic.length === 0 || matched.length === 0) return null;
-    const decision = decisions.find((item) => item.topic === topic || item.decisionId === topic);
+    if ((key.topic.length === 0 && key.decisionId.length === 0) || matched.length === 0) return null;
+    const decision = findDecision(decisions, key.topic) ?? findDecision(decisions, key.decisionId);
     return {
       decisionId: decision?.decisionId ?? "",
-      topic: decision?.topic ?? topic,
+      topic: decision?.topic ?? (key.topic.length > 0 ? key.topic : key.decisionId),
       decisionAlignment: value(body, "Decision alignment"),
       predictionAlignment: value(body, "Prediction alignment"),
       matched,
@@ -119,10 +114,6 @@ function readTests(text) {
 function value(body, name) {
   const match = new RegExp(`^${name}:[ \\t]*(${VERDICT})[ \\t]*$`, "im").exec(body);
   return match ? match[1].toLowerCase() : "";
-}
-
-function field(body, name) {
-  return new RegExp(`^${name}:[ \\t]*(.*)$`, "m").exec(body)?.[1] ?? "";
 }
 
 function listUnder(body, name) {

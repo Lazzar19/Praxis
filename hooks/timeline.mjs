@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { decisionMatches, reviewDecisionKey } from "./match.mjs";
 import { isPluginProject, parseDecisions } from "./record.mjs";
 
 const VERDICT = "yes|partial|no|blocked";
@@ -33,7 +34,7 @@ function render(parsed, reviews, progress) {
 }
 
 function entry(decision, index, reviews, decisions) {
-  const review = reviews.find((item) => item.topic === decision.topic || (decision.decisionId.length > 0 && item.decisionId === decision.decisionId));
+  const review = reviews.find((item) => decisionMatches(decision, item.topic) || decisionMatches(decision, item.decisionId));
   const lines = [`## ${index + 1}. ${decision.topic}`];
   push(lines, "Date", decision.date);
   push(lines, "Decision ID", decision.decisionId);
@@ -45,21 +46,15 @@ function entry(decision, index, reviews, decisions) {
     push(lines, "Decision alignment", review.decisionAlignment);
     push(lines, "Prediction alignment", review.predictionAlignment);
   }
-  const later = decisions.slice(index + 1).find((item) => namesEarlier(item.supersedes, decision));
+  const later = decisions.slice(index + 1).find((item) => decisionMatches(decision, item.supersedes));
   if (later) push(lines, "Superseded by", later.topic);
   return lines.join("\n");
-}
-
-function namesEarlier(value, decision) {
-  const token = typeof value === "string" ? value.trim() : "";
-  if (token.length === 0) return false;
-  return token === decision.topic || (decision.decisionId.length > 0 && token === decision.decisionId);
 }
 
 function openEntry(decisions, progress) {
   const topic = typeof progress?.topic === "string" ? progress.topic.trim() : "";
   if (progress?.status !== "pending" || topic.length === 0) return "";
-  const known = decisions.some((decision) => decision.topic === topic || decision.decisionId === topic);
+  const known = decisions.some((decision) => decisionMatches(decision, topic));
   if (known) return "";
   return `## Open\n\n- **Topic:** ${topic}\n- **Status:** pending`;
 }
@@ -72,12 +67,12 @@ function push(lines, label, value) {
 function readReviews(text) {
   return text.split(/^## Review[ \t]*$/m).slice(1).map((block) => {
     const body = block.split(/^## End[ \t]*$/m)[0] ?? "";
-    const topic = field(body, "Topic");
+    const key = reviewDecisionKey(block);
     const matched = value(body, "Matched");
-    if (topic.length === 0 || matched.length === 0) return null;
+    if ((key.topic.length === 0 && key.decisionId.length === 0) || matched.length === 0) return null;
     return {
-      decisionId: field(body, "Decision ID"),
-      topic,
+      decisionId: key.decisionId,
+      topic: key.topic,
       matched,
       decisionAlignment: value(body, "Decision alignment"),
       predictionAlignment: value(body, "Prediction alignment"),
@@ -88,10 +83,6 @@ function readReviews(text) {
 function value(body, name) {
   const match = new RegExp(`^${name}:[ \\t]*(${VERDICT})[ \\t]*$`, "im").exec(body);
   return match ? match[1].toLowerCase() : "";
-}
-
-function field(body, name) {
-  return new RegExp(`^${name}:[ \\t]*(.*)$`, "m").exec(body)?.[1]?.trim() ?? "";
 }
 
 function readText(file) {
