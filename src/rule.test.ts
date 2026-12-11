@@ -37,6 +37,7 @@ describe("shipping interview rule", () => {
     assert.match(rule, /short map of the parts involved/);
     assert.match(rule, /A role on a map line is a hint/);
     assert.match(rule, /one-edit/);
+    assert.match(rule, /A named small edit while no step is open needs `Bypass: one-edit`/);
     assert.match(rule, /one-file/);
     assert.match(rule, /one-build-step/);
     assert.match(rule, /documentation-only/);
