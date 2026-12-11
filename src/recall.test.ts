@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, it } from "node:test";
@@ -104,5 +104,54 @@ Holds: no
     assert.match(missed, /Answer: The port is gone/);
     assert.match(missed, /Topic: what changed/);
     assert.doesNotMatch(missed, /Recall one decision/);
+
+    writeFileSync(path.join(project, ".praxis", "decisions.md"), `${readFileSync(path.join(project, ".praxis", "decisions.md"), "utf8")}
+## Decision
+Topic: How it ships next
+Supersedes: How it ships
+Choice: take the proposal
+Reason:
+The class shares one port
+Prediction:
+It listens on the classroom port.
+## End
+`);
+    writeFileSync(path.join(project, ".praxis", "review.md"), `${readFileSync(path.join(project, ".praxis", "review.md"), "utf8")}
+## Review
+Topic: How it ships next
+Matched: yes
+## End
+`);
+    writeFileSync(path.join(project, ".praxis", "progress.md"), "Status: confirmed\nTopic: How it ships next\nBypass: none\n");
+    const replaced = run(project);
+    assert.doesNotMatch(replaced, /The recall for How it ships did not hold/);
+    assert.match(replaced, /Recall one decision/);
+    assert.match(replaced, /Topic: How it ships next/);
+    assert.match(replaced, /It listens on the classroom port/);
+    const timeline = readFileSync(path.join(project, ".praxis", "timeline.md"), "utf8");
+    assert.match(timeline, /How it ships[\s\S]*Superseded by:\*\* How it ships next/);
+    const portfolio = readFileSync(path.join(project, ".praxis", "export", "portfolio.md"), "utf8");
+    assert.match(portfolio, /## How it ships[\s\S]*Superseded by: How it ships next/);
+  });
+
+  it("lets a later yes replace an earlier no for the same decision", () => {
+    const project = tempProject();
+    notes(project, "confirmed");
+    writeFileSync(path.join(project, ".praxis", "recall.md"), `## Recall
+Topic: Where the data lives
+Answer: The id was missing.
+Holds: no
+## End
+
+## Recall
+Topic: Where the data lives
+Answer: The id still comes back.
+Holds: yes
+## End
+`);
+    const asked = run(project);
+    assert.doesNotMatch(asked, /did not hold/);
+    assert.match(asked, /Topic: How it ships/);
+    assert.doesNotMatch(asked, /It returns the generated id/);
   });
 });
