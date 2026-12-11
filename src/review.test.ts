@@ -377,3 +377,55 @@ def save_note():
     assert.match(started.additional_context ?? "", /save_note in src\/store\.py is in progress/);
   });
 });
+
+describe("mark discovery", () => {
+  it("records a marked source file when test files fill the map", () => {
+    const project = tempProject();
+    writeDecision(project);
+    mkdirSync(path.join(project, "tests"));
+    for (let index = 0; index < 45; index += 1) {
+      writeFileSync(path.join(project, "tests", `case-${index}.test.js`), "test(\"case\", () => {});\n");
+    }
+    writeStub(project);
+    run("stop", project);
+    const marks = readFileSync(path.join(project, ".praxis", "marks.md"), "utf8");
+    assert.match(marks, /File: src\/store\.ts/);
+    assert.match(marks, /Function: saveNote/);
+  });
+
+  it("remembers a marked vue file and protects the marker", () => {
+    const project = tempProject();
+    writeDecision(project);
+    writeFileSync(path.join(project, "src", "App.vue"), `<script>
+export function saveNote(): string {
+  throw new Error("TODO(praxis:Where the data lives)");
+}
+</script>
+`);
+    run("stop", project);
+    assert.match(readFileSync(path.join(project, ".praxis", "marks.md"), "utf8"), /File: src\/App\.vue/);
+    const denied = run("gate", project, {
+      tool_name: "StrReplace",
+      tool_input: {
+        path: "src/App.vue",
+        old_string: "throw new Error(\"TODO(praxis:Where the data lives)\");",
+        new_string: "return \"notes\";",
+      },
+    }) as { permission: string };
+    assert.equal(denied.permission, "deny");
+    assert.match(readFileSync(path.join(project, "src", "App.vue"), "utf8"), /TODO\(praxis:Where the data lives\)/);
+  });
+
+  it("says when mark discovery stops at the file limit", () => {
+    const project = tempProject();
+    writeFileSync(path.join(project, ".praxis", "progress.md"), "Status: pending\nTopic: Where the data lives\nBypass: none\n");
+    let directory = project;
+    for (let index = 0; index < 21; index += 1) directory = path.join(directory, `d${index}`);
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(path.join(directory, "store.ts"), "export function saveNote(): string {\n  throw new Error(\"TODO(praxis:Where the data lives)\");\n}\n");
+    const started = run("session", project) as { additional_context?: string };
+    assert.match(started.additional_context ?? "", /Praxis stopped looking for marked functions at the file limit\./);
+    const marks = path.join(project, ".praxis", "marks.md");
+    if (existsSync(marks)) assert.doesNotMatch(readFileSync(marks, "utf8"), /d20\/store\.ts/);
+  });
+});
