@@ -105,6 +105,7 @@ export function praxisOn(progress) {
 }
 
 export function gateEdit(progress, filePath, root) {
+  if (progress.praxis === "on" && progress.status === null) progress = { ...progress, status: "pending" };
   if (progress.praxis === "off" || progress.status === "off") return { permission: "allow" };
   if (progress.status !== "pending") return { permission: "allow" };
   if (isNotesFile(filePath, root)) return { permission: "allow" };
@@ -167,11 +168,6 @@ function readDecisions(root) {
   } catch {
     return [];
   }
-}
-
-function progressForEdit(progress) {
-  if (progress.praxis === "on" && progress.status === null) return { ...progress, status: "pending" };
-  return progress;
 }
 
 function bypassDecision(progress, filePath, root) {
@@ -393,7 +389,7 @@ function respond(command, input) {
   for (const filePath of checked) {
     const notes = gateNotes(input, root, progress, filePath);
     if (notes?.permission === "deny") return notes;
-    const gated = gateEdit(progressForEdit(progress), filePath, root);
+    const gated = gateEdit(progress, filePath, root);
     if (gated.permission === "deny") return gated;
     const recorded = gateDecision(progress, filePath, root);
     if (recorded.permission === "deny") return recorded;

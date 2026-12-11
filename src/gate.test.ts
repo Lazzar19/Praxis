@@ -50,6 +50,8 @@ describe("edit gate", () => {
   it("allows a confirmed step and one bypass step", () => {
     const root = "/student";
     assert.equal(gateEdit(parseProgress("Status: confirmed\nTopic: stack\nBypass: none\n"), "src/app.ts", root).permission, "allow");
+    assert.equal(gateEdit(parseProgress("Praxis: on\nStatus: pending - waiting\nBypass: none\n"), "src/app.ts", root).permission, "deny");
+    assert.equal(gateEdit(parseProgress("Praxis: on\nStatus: pending - waiting\nBypass: none\n"), ".praxis/progress.md", root).permission, "allow");
     assert.equal(gateEdit(parseProgress("Status: pending\nTopic: stack\nBypass: one-step\n"), "src/app.ts", root).permission, "allow");
     assert.equal(gateEdit(parseProgress(""), "src/app.ts", root).permission, "allow");
   });
