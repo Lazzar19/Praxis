@@ -190,12 +190,19 @@ function scanMarks(root) {
 
 function markersInSource(source) {
   const found = [];
+  const seen = new Map();
   for (const match of source.matchAll(MARKER)) {
+    const topic = match[1];
+    const description = cleanDescription(match[2] ?? "");
+    const identity = `${topic}\0${description}`;
+    const occurrence = seen.get(identity) ?? 0;
+    seen.set(identity, occurrence + 1);
     found.push({
-      topic: match[1],
-      description: cleanDescription(match[2] ?? ""),
+      topic,
+      description,
       functionName: functionNameBefore(source, match.index ?? 0),
       index: match.index ?? 0,
+      occurrence,
     });
   }
   return found;
@@ -207,8 +214,8 @@ function cleanDescription(raw) {
 
 function sameMark(live, mark) {
   return live.topic === mark.topic
-    && live.functionName === mark.functionName
-    && live.description === (mark.description ?? "");
+    && live.description === (mark.description ?? "")
+    && (live.occurrence ?? 0) === (mark.occurrence ?? 0);
 }
 
 const BRACE_EXT = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".java", ".go", ".rs", ".cs", ".cpp", ".cc", ".c", ".h", ".hpp", ".swift", ".kt", ".php"]);
@@ -296,11 +303,20 @@ function isPartialBody(source, index, filePath) {
   return stripped.length > 0;
 }
 
+const SKIP_NAMES = new Set(["if", "for", "while", "switch", "catch", "function", "with", "do"]);
+
 function functionNameBefore(source, index) {
   const lines = source.slice(0, index).split(/\r?\n/).slice(-30).reverse();
   for (const line of lines) {
-    const match = /(?:function|func|def)\s+([A-Za-z_][\w]*)/.exec(line);
-    if (match) return match[1];
+    const declared = /(?:async[ \t]+)?(?:function|func|def|fn|fun)\s+([A-Za-z_][\w]*)/.exec(line);
+    if (declared) return declared[1];
+    if (line.includes("=>")) {
+      const arrow = /\b(?:const|let)\s+([A-Za-z_][\w]*)\s*=/.exec(line);
+      if (arrow) return arrow[1];
+    }
+    const header = /^[ \t]*(?:export[ \t]+)?(?:public[ \t]+|private[ \t]+|protected[ \t]+|static[ \t]+)*(async[ \t]+)?([A-Za-z_][\w]*)\s*\([^)]*\)/.exec(line);
+    if (!header || SKIP_NAMES.has(header[2])) continue;
+    if (header[1] || /\)[ \t]*\{/.test(line)) return header[2];
   }
   return "";
 }
@@ -313,7 +329,7 @@ function mergeMarks(previous, found) {
 }
 
 function markKey(mark) {
-  return `${mark.topic}\0${mark.file}\0${mark.functionName}\0${mark.description ?? ""}`;
+  return `${mark.topic}\0${mark.file}\0${mark.description ?? ""}\0${mark.occurrence ?? 0}`;
 }
 
 function readMarks(root) {
@@ -335,7 +351,14 @@ function parseMark(block) {
   const topic = field("Topic");
   const file = field("File");
   if (topic.length === 0 || file.length === 0) return null;
-  return { topic, file, functionName: field("Function"), description: field("Description") };
+  const occurrence = Number(field("Occurrence"));
+  return {
+    topic,
+    file,
+    functionName: field("Function"),
+    description: field("Description"),
+    occurrence: Number.isInteger(occurrence) && occurrence >= 0 ? occurrence : 0,
+  };
 }
 
 function renderMarks(marks) {
@@ -345,6 +368,7 @@ function renderMarks(marks) {
 Topic: ${mark.topic}
 File: ${mark.file}
 Function: ${mark.functionName}${description}
+Occurrence: ${mark.occurrence ?? 0}
 ## End`;
   });
   return `${blocks.join("\n\n")}\n`;
