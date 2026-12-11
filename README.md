@@ -28,7 +28,7 @@ Choosing on starts the debate. Choosing off keeps no notes.
 | Status | Experimental, version 0.1.0, pre-release |
 | Marketplace | Not available |
 
-**What works.** A project turns Praxis on or off. A build request gets their architecture sentence, one problem, and one proposal, then an AskQuestion to keep theirs, take the proposal, or mix the two. While that decision is open, project edits are refused. One marked function is left for the student. The review records `Matched`, decision alignment, prediction alignment, and evidence. An existing repository gets a map. `Tests: run` cites a bounded test run. Stop writes `.praxis/export/`. The decision timeline is `.praxis/timeline.md`, opened beside the chat. A project that was left off turns on later with `/start-praxis`. `/stop-praxis` turns it off again and leaves the decision notes in place. After a review, a later chat asks one recall question: it holds, or it does not hold. If it does not hold, the next beat is their sentence about what changed. The next session names the goal and the architecture already in the tree, and that reading is not their sentence. Install, update, status, rollback, and uninstall are local commands.
+**What works.** A project turns Praxis on or off. A build request gets their architecture sentence, one problem, and one proposal, then an AskQuestion to keep theirs, take the proposal, or mix the two. While that decision is open, project edits are refused. After confirmation, a source edit waits until that decision is recorded with its prediction. One marked function is left for the student, as `TODO(praxis:storage-001)`; a topic string still resolves. An edit inside that function is refused while the marker stays. The review records `Matched`, decision alignment, prediction alignment, and evidence. An existing repository gets a map. `Tests: run` cites a bounded JavaScript test run (`.js`, `.mjs`, `.cjs`). Stop writes `.praxis/export/`, with `reviews` and `decisions` counted separately. The decision timeline is `.praxis/timeline.md`, opened beside the chat. A project that was left off turns on later with `/start-praxis`. Deleting `.praxis/` does not ask the on-or-off question again. `/stop-praxis` turns it off again and leaves the decision notes in place. After a review, a later chat asks one recall question: it holds, or it does not hold. A later yes overrides an earlier no, and a later decision can supersede an earlier one. If it does not hold, the next beat is their sentence about what changed. The next session names the goal and the architecture already in the tree, and that reading is not their sentence. Install, update, status, rollback, and uninstall are local commands.
 
 **What is retired.** The MCP server, the question card, the YAML quiz, and `scaffold_todos` stay in the repository for tests. Students do not use them. See [Retired compatibility path](#retired-compatibility-path).
 
@@ -156,7 +156,7 @@ Reasons, the reply to the problem, and the proposal are stored verbatim. A reaso
 
 The first question in a new project is a choice: turn Praxis on, or leave it off. Off keeps no `.praxis` directory and no notes. Asking in chat to turn Praxis on is when that directory and the debate begin.
 
-**Skips:** named small edits; **one-step bypass** for a single step without questions (resets on stop).
+**Skips:** named small edits. These bypass scopes all expire at stop: `one-step`, `one-edit`, `one-file`, `one-build-step`, `documentation-only`, `test-only`.
 
 Existing code triggers a map under `.praxis/map.md` before new questions (see [How it works](#how-it-works)).
 
@@ -238,7 +238,8 @@ student-project/
 ├── .praxis/
 │   ├── …              # progress, decisions, map, marks, state, export
 │   ├── review.md      # Matched yes|partial|no|blocked — **model-written** (driver fakes this in the demo)
-│   └── report.md      # **hook-generated** on stop from review.md + decisions
+│   ├── report.md      # **hook-generated** on stop from review.md + decisions
+│   └── recall.md      # Holds: yes or no, when a later chat answers
 ├── DECISIONS.md
 └── src/expenses.ts    # marker removed — student implementation
 ```
@@ -290,6 +291,8 @@ Manual edits under `.praxis/` change what the **session** hook injects on the ne
 - AskQuestion is asked by the model from the rule. The hook supplies the session note and enforces files and markers.
 - Shell is not gated. A shell command can still write a file while a decision is open.
 - Tests run only after `Tests: run`. The hook does not start them on its own. `Tests: run` supports plain JavaScript test files (`.js`, `.mjs`, `.cjs`) with `node --test`.
+- Edits the student types in the editor, Tab completions, and inline edits do not pass through hooks.
+- The search for marked functions stops at 5000 files or a depth of 20. The session says when it stops.
 - [`src/path.test.ts`](src/path.test.ts): empty MCP wiring, hook sources omit retired symbols; integration without `session.json` / `questions/core.yaml`.
 
 ## Develop Praxis

@@ -55,6 +55,9 @@ describe("README documentation", () => {
     assert.match(limits, /Shell is not gated/);
     assert.match(limits, /Tests run only after `Tests: run`/);
     assert.match(limits, /plain JavaScript test files \(`\.js`, `\.mjs`, `\.cjs`\)/);
+    assert.match(limits, /Tab completions, and inline edits do not pass through hooks/);
+    assert.match(limits, /5000 files or a depth of 20/);
+    assert.match(readme, /one-step`, `one-edit`, `one-file`, `one-build-step`, `documentation-only`, `test-only`/);
   });
 
   it("states status, the retired path, and the four planned items", () => {
