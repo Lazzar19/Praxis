@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { findDecision, reviewDecisionKey } from "./match.mjs";
 import { editPaths } from "./paths.mjs";
-import { isSourcePath, listCodeFiles, parseDecisions } from "./record.mjs";
+import { findMarkedFiles, parseDecisions } from "./record.mjs";
 
 const MARKER = /TODO\(praxis:([^)]+)\)(?::[ \t]*([^\n]*))?/g;
 
@@ -83,22 +84,28 @@ function overlaps(range, span) {
   return range.start <= span.end && range.end >= span.start;
 }
 
+const DOCUMENT_EXT = new Set([".md", ".mdc", ".txt", ".rst", ".adoc"]);
+
 function guardedPath(filePath) {
-  return isSourcePath(filePath) || path.extname(filePath).toLowerCase() === ".ipynb";
+  return !DOCUMENT_EXT.has(path.extname(filePath).toLowerCase());
 }
 
 export function recordPractice(root) {
   if (isPluginProject(root)) return "";
-  rememberMarks(root);
-  return publishReview(root);
+  const truncated = rememberMarks(root);
+  const review = publishReview(root);
+  const limit = truncated ? "Praxis stopped looking for marked functions at the file limit." : "";
+  return [review, limit].filter((part) => part.length > 0).join("\n\n");
 }
 
 function rememberMarks(root) {
-  const found = scanMarks(root);
-  const merged = mergeMarks(readMarks(root), found);
-  if (merged.length === 0) return;
-  mkdirNotes(root);
-  writeFileSync(path.join(root, ".praxis", "marks.md"), renderMarks(merged));
+  const scanned = scanMarks(root);
+  const merged = mergeMarks(readMarks(root), scanned.found);
+  if (merged.length > 0) {
+    mkdirNotes(root);
+    writeFileSync(path.join(root, ".praxis", "marks.md"), renderMarks(merged));
+  }
+  return scanned.truncated;
 }
 
 function publishReview(root) {
@@ -167,7 +174,7 @@ function renderSection(decision, mark, verdict) {
 }
 
 function scanMarks(root) {
-  const listed = listCodeFiles(root);
+  const listed = findMarkedFiles(root);
   const found = [];
   for (const file of listed.files) {
     let source = "";
@@ -178,7 +185,7 @@ function scanMarks(root) {
     }
     for (const mark of markersInSource(source)) found.push({ ...mark, file });
   }
-  return found;
+  return { found, truncated: listed.truncated };
 }
 
 function markersInSource(source) {
@@ -353,10 +360,14 @@ function readVerdicts(root) {
   const verdicts = new Map();
   for (const block of text.split(/^## Review[ \t]*$/m).slice(1)) {
     const body = block.split(/^## End[ \t]*$/m)[0] ?? "";
-    const topic = /^Topic:[ \t]*(.*)$/m.exec(body)?.[1] ?? "";
+    const key = reviewDecisionKey(block);
     const functionName = /^Function:[ \t]*(.*)$/m.exec(body)?.[1] ?? "";
     const verdict = readVerdictBlock(body);
-    if (topic.length > 0 && verdict) verdicts.set(functionName.length > 0 ? `${topic}\0${functionName}` : `${topic}\0`, verdict);
+    const tokens = [...new Set([key.topic, key.decisionId].filter((item) => item.length > 0))];
+    if (tokens.length === 0 || !verdict) continue;
+    for (const token of tokens) {
+      verdicts.set(functionName.length > 0 ? `${token}\0${functionName}` : `${token}\0`, verdict);
+    }
   }
   return verdicts;
 }
@@ -395,11 +406,11 @@ function listUnder(body, name) {
 }
 
 function decisionFor(decisions, mark) {
-  return decisions.find((item) => item.topic === mark.topic || (item.decisionId.length > 0 && item.decisionId === mark.topic));
+  return findDecision(decisions, mark.topic);
 }
 
 function verdictFor(verdicts, mark, marks, decision) {
-  const names = [...new Set([mark.topic, decision.topic, decision.decisionId].filter((item) => item.length > 0))];
+  const names = [mark.topic, decision.topic, decision.decisionId].filter((item) => item.length > 0);
   for (const name of names) {
     if (mark.functionName.length > 0) {
       const specific = verdicts.get(`${name}\0${mark.functionName}`);
