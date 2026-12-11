@@ -17,7 +17,7 @@ export function writeTimeline(root, progress) {
 }
 
 function render(parsed, reviews, progress) {
-  const entries = parsed.decisions.map((decision, index) => entry(decision, index, reviews));
+  const entries = parsed.decisions.map((decision, index) => entry(decision, index, reviews, parsed.decisions));
   const open = openEntry(parsed.decisions, progress);
   const lines = [
     "# Decision timeline",
@@ -32,7 +32,7 @@ function render(parsed, reviews, progress) {
   return lines.join("\n");
 }
 
-function entry(decision, index, reviews) {
+function entry(decision, index, reviews, decisions) {
   const review = reviews.find((item) => item.topic === decision.topic || (decision.decisionId.length > 0 && item.decisionId === decision.decisionId));
   const lines = [`## ${index + 1}. ${decision.topic}`];
   push(lines, "Date", decision.date);
@@ -45,7 +45,15 @@ function entry(decision, index, reviews) {
     push(lines, "Decision alignment", review.decisionAlignment);
     push(lines, "Prediction alignment", review.predictionAlignment);
   }
+  const later = decisions.slice(index + 1).find((item) => namesEarlier(item.supersedes, decision));
+  if (later) push(lines, "Superseded by", later.topic);
   return lines.join("\n");
+}
+
+function namesEarlier(value, decision) {
+  const token = typeof value === "string" ? value.trim() : "";
+  if (token.length === 0) return false;
+  return token === decision.topic || (decision.decisionId.length > 0 && token === decision.decisionId);
 }
 
 function openEntry(decisions, progress) {

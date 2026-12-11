@@ -23,15 +23,33 @@ function reviewedDecisions(root) {
   const notes = readText(path.join(root, ".praxis", "decisions.md"));
   const decisions = notes.length > 0 ? parseDecisions(notes).decisions : [];
   const reviews = readReviews(readText(path.join(root, ".praxis", "review.md")));
-  return decisions.filter((decision) => {
+  return decisions.filter((decision, index) => {
+    if (isClosed(decisions, index)) return false;
     if (decision.prediction.trim().length === 0) return false;
     const review = reviews.find((item) => item.topic === decision.topic || item.topic === decision.decisionId);
     return review && review.matched !== "blocked";
   });
 }
 
+function isClosed(decisions, index) {
+  const decision = decisions[index];
+  return decisions.slice(index + 1).some((later) => namesEarlier(later.supersedes, decision));
+}
+
+function namesEarlier(value, decision) {
+  const token = typeof value === "string" ? value.trim() : "";
+  if (token.length === 0) return false;
+  return token === decision.topic || (decision.decisionId.length > 0 && token === decision.decisionId);
+}
+
 function recallFor(recalls, decision) {
-  return recalls.find((item) => item.topic === decision.topic || (decision.decisionId.length > 0 && item.topic === decision.decisionId) || (decision.decisionId.length > 0 && item.decisionId === decision.decisionId));
+  for (let index = recalls.length - 1; index >= 0; index -= 1) {
+    const item = recalls[index];
+    if (item.topic === decision.topic || (decision.decisionId.length > 0 && item.topic === decision.decisionId) || (decision.decisionId.length > 0 && item.decisionId === decision.decisionId)) {
+      return item;
+    }
+  }
+  return undefined;
 }
 
 function readReviews(text) {
