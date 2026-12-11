@@ -429,3 +429,77 @@ export function saveNote(): string {
     if (existsSync(marks)) assert.doesNotMatch(readFileSync(marks, "utf8"), /d20\/store\.ts/);
   });
 });
+
+describe("mark identity", () => {
+  it("reads an arrow, fn, fun, a method, and a marker with no name", () => {
+    const project = tempProject();
+    writeDecision(project);
+    writeFileSync(path.join(project, "src", "store.ts"), `// TODO(praxis:Where the data lives): bare
+const saveNote = () => {
+  throw new Error("TODO(praxis:Where the data lives)");
+};
+
+fn loadNote() {
+  throw new Error("TODO(praxis:Where the data lives): load");
+}
+
+fun writeNote() {
+  throw new Error("TODO(praxis:Where the data lives): write");
+}
+
+async storeNote(note) {
+  throw new Error("TODO(praxis:Where the data lives): store");
+}
+`);
+    run("stop", project);
+    const marks = readFileSync(path.join(project, ".praxis", "marks.md"), "utf8");
+    assert.match(marks, /Function: saveNote/);
+    assert.match(marks, /Function: loadNote/);
+    assert.match(marks, /Function: writeNote/);
+    assert.match(marks, /Function: storeNote/);
+    const bare = marks.split(/^## Mark/m).find((block) => /Description: bare/.test(block));
+    assert.ok(bare);
+    assert.match(bare, /Function:[ \t]*$/m);
+  });
+
+  it("keeps two marks that share a topic and a description", () => {
+    const project = tempProject();
+    writeDecision(project);
+    writeFileSync(path.join(project, "src", "store.ts"), `export function saveNote(): string {
+  throw new Error("TODO(praxis:Where the data lives)");
+}
+
+export function listNotes(): string {
+  throw new Error("TODO(praxis:Where the data lives)");
+}
+`);
+    run("stop", project);
+    const marks = readFileSync(path.join(project, ".praxis", "marks.md"), "utf8");
+    assert.match(marks, /Function: saveNote/);
+    assert.match(marks, /Function: listNotes/);
+    assert.equal(marks.match(/^## Mark/gm)?.length, 2);
+    assert.match(marks, /Occurrence: 0/);
+    assert.match(marks, /Occurrence: 1/);
+  });
+
+  it("keeps the mark live when the function is renamed", () => {
+    const project = tempProject();
+    writeDecision(project);
+    writeStub(project);
+    run("stop", project);
+    assert.match(readFileSync(path.join(project, ".praxis", "marks.md"), "utf8"), /Function: saveNote/);
+    writeFileSync(path.join(project, "src", "store.ts"), `export function persistNote(): string {
+  const notes = [];
+  // TODO(praxis:Where the data lives)
+  return notes;
+}
+`);
+    const started = run("session", project) as { additional_context?: string };
+    const marks = readFileSync(path.join(project, ".praxis", "marks.md"), "utf8");
+    assert.match(marks, /Function: persistNote/);
+    assert.doesNotMatch(marks, /saveNote/);
+    assert.equal(marks.match(/^## Mark/gm)?.length, 1);
+    assert.match(started.additional_context ?? "", /persistNote in src\/store\.ts is in progress/);
+    assert.doesNotMatch(started.additional_context ?? "", /Review /);
+  });
+});
