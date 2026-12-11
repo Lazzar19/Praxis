@@ -17,11 +17,12 @@ export function writeExports(root, progress) {
   mkdirSync(directory, { recursive: true });
   writeFileSync(path.join(directory, "session.json"), json(sessionExport(progress, parsed)));
   writeFileSync(path.join(directory, "review.json"), json({ reviews, tests }));
-  const stats = statsExport(reviews, tests, progress);
+  const decisionCount = parsed.decisions.length;
+  const stats = statsExport(reviews, tests, progress, decisionCount);
   writeFileSync(path.join(directory, "stats.json"), json(stats));
   writeFileSync(path.join(directory, "stats.csv"), statsCsv(reviews));
   writeFileSync(path.join(directory, "portfolio.md"), portfolio(parsed, reviews));
-  writeFileSync(path.join(directory, "summary.json"), json(summary(reviews)));
+  writeFileSync(path.join(directory, "summary.json"), json(summary(reviews, decisionCount)));
   return true;
 }
 
@@ -40,15 +41,16 @@ function sessionExport(progress, parsed) {
   };
 }
 
-function statsExport(reviews, tests, progress) {
-  const stats = { decisions: reviews.length, matched: tally(reviews), tests };
+function statsExport(reviews, tests, progress, decisionCount) {
+  const stats = { reviews: reviews.length, decisions: decisionCount, matched: tally(reviews), tests };
   if (progress.track === "on") stats.acrossProjects = practiceTotals();
   return stats;
 }
 
-function summary(reviews) {
+function summary(reviews, decisionCount) {
   return {
-    decisions: reviews.length,
+    reviews: reviews.length,
+    decisions: decisionCount,
     matched: tally(reviews),
     topics: reviews.map((review) => review.topic),
   };
