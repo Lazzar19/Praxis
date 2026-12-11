@@ -49,6 +49,17 @@ ${reason}
 Prediction:
 It returns the generated id.
 ## End
+
+## Decision
+Topic: How it ships
+Decision ID: ship-001
+Choice: one port
+Date: 2026-11-01
+Reason:
+Classmates on the same laptop
+Prediction:
+It listens on one port.
+## End
 `);
     writeFileSync(path.join(project, ".praxis", "progress.md"), "Status: confirmed\nTopic: Where the data lives\nDecision ID: storage-001\nBypass: none\n");
     const source = `export function saveNote(): string {
@@ -102,5 +113,43 @@ Evidence:
     assert.doesNotMatch(readFileSync(path.join(project, ".praxis", "export", "summary.json"), "utf8"), new RegExp(reason));
     assert.match(readFileSync(path.join(project, ".praxis", "export", "stats.csv"), "utf8"), /decision_alignment/);
     assert.equal(JSON.parse(readFileSync(path.join(project, ".praxis", "export", "session.json"), "utf8")).decisionId, "storage-001");
+    const summary = JSON.parse(readFileSync(path.join(project, ".praxis", "export", "summary.json"), "utf8")) as { reviews: number; decisions: number };
+    const stats = JSON.parse(readFileSync(path.join(project, ".praxis", "export", "stats.json"), "utf8")) as { reviews: number; decisions: number };
+    assert.equal(summary.reviews, 1);
+    assert.equal(summary.decisions, 2);
+    assert.equal(stats.reviews, 1);
+    assert.equal(stats.decisions, 2);
+  });
+
+  it("does not run a Python or TypeScript test that names the marked function", () => {
+    const project = tempProject();
+    writeFileSync(path.join(project, ".praxis", "decisions.md"), `Goal: Notes API
+
+## Decision
+Topic: Where the data lives
+Decision ID: storage-001
+Choice: one file
+Date: 2026-11-14
+Reason:
+One file is enough.
+Prediction:
+It returns the generated id.
+## End
+`);
+    writeFileSync(path.join(project, ".praxis", "progress.md"), "Status: confirmed\nTopic: Where the data lives\nDecision ID: storage-001\nBypass: none\n");
+    writeFileSync(path.join(project, "src", "store.ts"), `export function saveNote(): string {
+  throw new Error("TODO(praxis:storage-001)");
+}
+`);
+    run("stop", project);
+    writeFileSync(path.join(project, "tests", "save_note.py"), "def test_save_note():\n    saveNote()\n");
+    writeFileSync(path.join(project, "tests", "saveNote.test.ts"), "test(\"saveNote\", () => {});\n");
+    writeFileSync(path.join(project, ".praxis", "progress.md"), "Status: confirmed\nTopic: Where the data lives\nDecision ID: storage-001\nTests: run\nBypass: none\n");
+    const started = run("session", project);
+    const tests = readFileSync(path.join(project, ".praxis", "tests.md"), "utf8");
+    assert.match(tests, /No supported test file names the marked function \(JavaScript only\)\. Nothing was run/);
+    assert.doesNotMatch(tests, /failed/);
+    assert.doesNotMatch(started.additional_context ?? "", /- \d+ failed/);
+    assert.match(readFileSync(path.join(project, ".praxis", "progress.md"), "utf8"), /Tests: done/);
   });
 });
