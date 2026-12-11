@@ -6,6 +6,9 @@ const MARKER = /TODO\(praxis:([^)]+)\)/g;
 
 export function sessionProblems(root, progress) {
   const problems = [];
+  if (progress.praxis === "on" && progress.status === null) {
+    problems.push("progress.md says Praxis: on and has no readable Status.");
+  }
   const notes = readText(path.join(root, ".praxis", "decisions.md"));
   const parsed = notes.length > 0 ? parseDecisions(notes) : { decisions: [] };
   const decisions = parsed.decisions;
@@ -32,7 +35,11 @@ export function sessionProblems(root, progress) {
   const recorded = readMarks(root);
   if (progress.status === "confirmed") {
     for (const decision of decisions) {
-      if (decision.prediction.length === 0) continue;
+      if (isLevelDecision(decision)) continue;
+      if (decision.prediction.length === 0) {
+        problems.push(`the decision "${decision.topic}" has no prediction.`);
+        continue;
+      }
       if (hasVerdict(review, decision)) continue;
       if (markers.some((marker) => matches(decision, marker.token))) continue;
       if (recorded.some((mark) => matches(decision, mark.topic) && existsSync(path.resolve(root, mark.file)))) continue;

@@ -92,6 +92,41 @@ Function: saveNote
     assert.match(readFileSync(path.join(project, "DECISIONS.md"), "utf8"), /One file is enough/);
   });
 
+  it("names a missing prediction and an unreadable status", () => {
+    const project = tempProject();
+    writeFileSync(path.join(project, ".praxis", "progress.md"), "Praxis: on\nStatus: pending - waiting on x\nBypass: none\n");
+    const unreadable = run("session", project);
+    assert.match(unreadable.additional_context ?? "", /progress\.md says Praxis: on and has no readable Status/);
+
+    writeFileSync(path.join(project, ".praxis", "progress.md"), "Status: confirmed\nTopic: Where the data lives\nBypass: none\n");
+    writeFileSync(path.join(project, ".praxis", "decisions.md"), `## Decision
+Topic: Where the data lives
+Choice: keep theirs
+Reason:
+One file is enough.
+## End
+`);
+    const missing = run("session", project);
+    assert.match(missing.additional_context ?? "", /the decision "Where the data lives" has no prediction/);
+
+    writeFileSync(path.join(project, ".praxis", "progress.md"), "Status: confirmed\nTopic: Their level\nBypass: none\n");
+    writeFileSync(path.join(project, ".praxis", "decisions.md"), `## Decision
+Topic: Their level
+Their sentence:
+none
+Problem:
+none
+Proposal:
+none
+Choice: first time
+Reason:
+I have not built an API before.
+## End
+`);
+    const level = run("session", project);
+    assert.doesNotMatch(level.additional_context ?? "", /has no prediction/);
+  });
+
   it("backs up an older schema and leaves a newer schema untouched", () => {
     const project = tempProject();
     writeFileSync(path.join(project, ".praxis", "progress.md"), "Status: pending\nTopic: the problem\nBypass: none\n");
