@@ -19,17 +19,21 @@ Schema 0 is copied to `state.json.bak` and migrated to schema 1. A newer schema 
 
 ## What can be blocked
 
-While `Status: pending`, these edit tools are refused for project files: Write, StrReplace, Delete, EditNotebook, Edit, and ApplyPatch. Notes under `.praxis/` are allowed. A bypass allows only the scope written in `progress.md`.
+While `Status: pending`, these edit tools are refused for project files: Write, StrReplace, Delete, EditNotebook, Edit, and ApplyPatch. Notes under `.praxis/` are allowed. A bypass allows only the scope written in `progress.md`. The scopes are `one-step`, `one-edit`, `one-file`, `one-build-step`, `documentation-only`, and `test-only`. Each one expires at stop.
+
+After `Status: confirmed`, a source edit is refused until the current decision has the debate fields and a prediction. A level decision is exempt. A `Status` line that cannot be read is treated as pending.
 
 After the decision is confirmed, an agent edit inside a marked function is still refused. For `StrReplace` and `Edit`, the refused region is the text the tool would replace when it overlaps the function span. For `Write`, the span from the current file must appear verbatim in the new contents. The span is the brace block for TypeScript, JavaScript, Java, Go, Rust, C#, and similar files, and the `def` block for Python. When a span cannot be found, the hook falls back to the marker count: a drop in `TODO(praxis:…)` is refused, including `Delete` of a file that still contains one. `ApplyPatch` and `EditNotebook` are refused when a named file already contains a marker, because those payloads are not applied to a new file body.
 
-Edits the student types in the editor, Tab completions, and inline edits do not pass through hooks, so a body can still appear without the model writing it. Shell is not gated.
+A Markdown or plain-text file may mention the marker. Any other file that contains one is guarded. Edits the student types in the editor, Tab completions, and inline edits do not pass through hooks, so a body can still appear without the model writing it. Shell is not gated. The search for marked functions stops at 5000 files or a depth of 20.
 
 Praxis can block project edits while a learning decision is open.
 
 ## What Praxis reads and writes
 
-The hook reads project source to build the map and to find marks, and it reads `.praxis/` notes. It writes `.praxis/` (progress, decisions, timeline, map, marks, review report, state, tests, and `export/`) and regenerates `DECISIONS.md` at the project root.
+The hook reads project source to build the map and to find marks, and it reads `.praxis/` notes, including `recall.md`. It writes `.praxis/` (progress, decisions, timeline, map, marks, review report, state, tests, and `export/`) and regenerates `DECISIONS.md` at the project root.
+
+`.praxis/export/portfolio.md` and the root `DECISIONS.md` contain the student's reasons. A student who publishes the repository should add `.praxis/` and `DECISIONS.md` to `.gitignore` if they do not want those reasons public.
 
 Choosing off writes a marker file whose name is the SHA-256 hash of the project path. That file is under `~/.local/state/praxis/declined/`, or in `PRAXIS_STATE_DIR` when that variable is set. Deleting `.praxis/` does not remove the marker.
 
