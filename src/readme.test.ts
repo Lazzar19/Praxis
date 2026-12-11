@@ -44,11 +44,17 @@ describe("README documentation", () => {
       assert.match(files, new RegExp(name.replace(".", "\\.")));
     }
     assert.match(files, /omits reasons, predictions, and file paths/);
+    assert.match(files, /reviews: review count/);
+    assert.match(readme, /For a project that was left off, use `\/start-praxis`/);
+    assert.match(readme, /Deleting `\.praxis\/` does not re-ask/);
+    assert.match(readme, /TODO\(praxis:storage-001\)/);
+    assert.match(readme, /A topic string still resolves/);
     const limits = section("## Known limitations");
     assert.match(limits, /Marketplace distribution is not available/);
     assert.match(limits, /depth 12 and 40 files/);
     assert.match(limits, /Shell is not gated/);
     assert.match(limits, /Tests run only after `Tests: run`/);
+    assert.match(limits, /plain JavaScript test files \(`\.js`, `\.mjs`, `\.cjs`\)/);
   });
 
   it("states status, the retired path, and the four planned items", () => {

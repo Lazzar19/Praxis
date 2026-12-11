@@ -53,11 +53,11 @@ Family expense tracker — shapes match [`rules/praxis.mdc`](rules/praxis.mdc); 
 | 5 | Student | Takes the proposal. Reason: SQL queries and offline use for the family budget. |
 | 6 | Agent | Asks for one prediction sentence before code. |
 | 7 | Student | "It saves a new expense and returns its generated id." |
-| 8 | Agent | Writes scaffolding and leaves `saveExpense` with `TODO(praxis:Where the data lives)` in the body. **Do not ask Praxis to remove or implement the marked function.** The marker is the boundary between generated scaffolding and the student's implementation. |
+| 8 | Agent | Writes scaffolding and leaves `saveExpense` with `TODO(praxis:storage-001)` in the body. **Do not ask Praxis to remove or implement the marked function.** The marker is the boundary between generated scaffolding and the student's implementation. |
 | 9 | Student | Implements `saveExpense` in the editor. |
 | 10 | Agent | Reviews the chosen architecture and the prediction. Records `Matched: yes`, `partial`, `no`, or `blocked`, plus Decision alignment, Prediction alignment, and evidence. |
 
-The **topic string inside the marker** must match the decision block's `Topic:` line (`Where the data lives` in the hook demo below).
+The marker uses the decision's Decision ID, as in `TODO(praxis:storage-001)`. A topic string still resolves.
 
 ### Captured hook run (real `node hooks/praxis.mjs …`)
 
@@ -98,7 +98,7 @@ The [Demo](#demo) table is the narrative version of one round: their sentence, o
 
 ```typescript
 export function saveExpense(): number {
-  throw new Error("TODO(praxis:Where the data lives)");
+  throw new Error("TODO(praxis:storage-001)");
 }
 ```
 
@@ -146,7 +146,7 @@ Follow [Quick start](#quick-start). Enable Praxis from **Customize** for the acc
 
 **Praxis does not run in this source repo.** Hooks detect `.cursor-plugin/plugin.json` plus `rules/praxis.mdc` and skip student map/export behavior here.
 
-**Reset a session:** in the student project, delete `.praxis/`, optionally `DECISIONS.md`, then open a **new** Agent chat. Hooks do not delete stale `DECISIONS.md` when notes are gone.
+**Reset a session:** in the student project, delete `.praxis/`, optionally `DECISIONS.md`, then open a **new** Agent chat. Hooks do not delete stale `DECISIONS.md` when notes are gone. For a project that was left off, use `/start-praxis`. Deleting `.praxis/` does not re-ask.
 
 ## What the student meets
 
@@ -160,7 +160,7 @@ The first question in a new project is a choice: turn Praxis on, or leave it off
 
 Existing code triggers a map under `.praxis/map.md` before new questions (see [How it works](#how-it-works)).
 
-After confirmation: one prediction sentence, then code with one `TODO(praxis:<topic>)` function for the student. Review compares the implementation to the prediction.
+After confirmation: one prediction sentence, then code with one `TODO(praxis:storage-001)` function for the student. A topic string still resolves. Review compares the implementation to the prediction.
 
 ## Session lifecycle
 
@@ -221,10 +221,10 @@ student-project/
 │   └── export/
 │       ├── session.json
 │       ├── review.json    # reviews empty until review.md exists
-│       ├── stats.json
+│       ├── stats.json     # reviews: review count; decisions: decision count
 │       ├── stats.csv
 │       ├── portfolio.md   # their words
-│       └── summary.json   # omits reasons, predictions, and file paths
+│       └── summary.json   # reviews and decisions; omits reasons, predictions, and file paths
 ├── DECISIONS.md           # generated from decisions.md
 └── src/
     ├── db.ts
@@ -271,12 +271,12 @@ Manual edits under `.praxis/` change what the **session** hook injects on the ne
 | Record | [`hooks/record.mjs`](hooks/record.mjs) | `syncMap`, `DECISIONS.md` from notes |
 | Review | [`hooks/review.mjs`](hooks/review.mjs) | Marker guard, `marks.md`, `report.md` |
 | Export | [`hooks/export.mjs`](hooks/export.mjs) | `.praxis/export/` on stop |
-| Tests | [`hooks/tests.mjs`](hooks/tests.mjs) | Bounded `node --test` when `Tests: run` |
+| Tests | [`hooks/tests.mjs`](hooks/tests.mjs) | Bounded `node --test` for `.js`, `.mjs`, and `.cjs` when `Tests: run` |
 | Learning | [`hooks/learn.mjs`](hooks/learn.mjs) | Level, adaptation, opt-in progress |
 
 **Gate:** `Status: pending` blocks project edits; `.praxis/` allowed; `Bypass: one-step` allows one step; `confirmed` or empty progress does not block ([`gateEdit`](hooks/praxis.mjs)).
 
-**Marker:** `TODO(praxis:<topic>)`, optionally `TODO(praxis:<topic>): the expected piece`. One mark is the default. A step may leave more than one mark with the same topic, and each is counted, so removing one of them is denied. A function that still has the mark and already has some body is in progress: the mark stays, and the model is told to offer the next small step. [`protectMarkedEdit`](hooks/review.mjs) denies edits that remove a mark (see [`src/review.test.ts`](src/review.test.ts)). **Do not ask the agent to remove or finish the marked function** — that is the student's step.
+**Marker:** `TODO(praxis:storage-001)`, optionally `TODO(praxis:storage-001): the expected piece`. A topic string still resolves. One mark is the default. A step may leave more than one mark with the same topic, and each is counted, so removing one of them is denied. A function that still has the mark and already has some body is in progress: the mark stays, and the model is told to offer the next small step. [`protectMarkedEdit`](hooks/review.mjs) denies edits that remove a mark (see [`src/review.test.ts`](src/review.test.ts)). **Do not ask the agent to remove or finish the marked function** — that is the student's step.
 
 ### Map behavior
 
@@ -289,7 +289,7 @@ Manual edits under `.praxis/` change what the **session** hook injects on the ne
 - The map stops at depth 12 and 40 files. A file stays under Unknowns until its Parts line has a description.
 - AskQuestion is asked by the model from the rule. The hook supplies the session note and enforces files and markers.
 - Shell is not gated. A shell command can still write a file while a decision is open.
-- Tests run only after `Tests: run`. The hook does not start them on its own.
+- Tests run only after `Tests: run`. The hook does not start them on its own. `Tests: run` supports plain JavaScript test files (`.js`, `.mjs`, `.cjs`) with `node --test`.
 - [`src/path.test.ts`](src/path.test.ts): empty MCP wiring, hook sources omit retired symbols; integration without `session.json` / `questions/core.yaml`.
 
 ## Develop Praxis
