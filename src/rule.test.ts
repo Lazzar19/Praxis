@@ -87,6 +87,7 @@ describe("shipping interview rule", () => {
     assert.match(rule, /## Recall/);
     assert.match(rule, /Next question:/);
     assert.match(rule, /Level: beginner, intermediate, or advanced, once they answer/);
+    assert.match(rule, /Date: today's date/);
     assert.doesNotMatch(rule, /\/praxis|\/vibe-wise|slash command/i);
   });
 });
