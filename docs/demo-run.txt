@@ -79,6 +79,7 @@ One entry per decision: context, options considered, choice, reason, date. A deb
 Topic: Where the data lives
 File: src/expenses.ts
 Function: saveExpense
+Occurrence: 0
 ## End
 
 === 5 gate StrReplace (agent removes marker → deny) ===
