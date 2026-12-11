@@ -62,12 +62,20 @@ function tally(reviews) {
 }
 
 function portfolio(parsed, reviews) {
-  const entries = parsed.decisions.map((decision) => {
+  const entries = parsed.decisions.map((decision, index) => {
     const review = reviews.find((item) => item.topic === decision.topic || (decision.decisionId.length > 0 && item.decisionId === decision.decisionId));
     const matched = review ? `\nMatched: ${review.matched}` : "";
-    return `## ${decision.topic}\nChoice: ${decision.choice}\nReason: ${decision.reason}${matched}`;
+    const later = parsed.decisions.slice(index + 1).find((item) => namesEarlier(item.supersedes, decision));
+    const replaced = later ? `\nSuperseded by: ${later.topic}` : "";
+    return `## ${decision.topic}\nChoice: ${decision.choice}\nReason: ${decision.reason}${matched}${replaced}`;
   });
   return `# Portfolio\n\nGoal: ${parsed.goal}\n\n${entries.join("\n\n")}\n`;
+}
+
+function namesEarlier(value, decision) {
+  const token = typeof value === "string" ? value.trim() : "";
+  if (token.length === 0) return false;
+  return token === decision.topic || (decision.decisionId.length > 0 && token === decision.decisionId);
 }
 
 function statsCsv(reviews) {
