@@ -171,7 +171,7 @@ export function writeRecord(root) {
   return true;
 }
 
-const FIELD_LABELS = ["Topic", "Decision ID", "Context", "Their sentence", "Problem", "Reply", "Proposal", "Options", "Choice", "Date", "Reason", "Prediction"];
+const FIELD_LABELS = ["Topic", "Decision ID", "Context", "Their sentence", "Problem", "Reply", "Proposal", "Options", "Choice", "Date", "Reason", "Prediction", "Supersedes"];
 
 function parseBlock(block) {
   const body = block.split(/^## End[ \t]*$/m)[0] ?? "";
@@ -189,6 +189,7 @@ function parseBlock(block) {
     date: fieldValue(body, "Date"),
     reason: fieldValue(body, "Reason"),
     prediction: fieldValue(body, "Prediction"),
+    supersedes: debateValue(fieldValue(body, "Supersedes")),
   };
 }
 
