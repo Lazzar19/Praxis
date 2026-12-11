@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -108,6 +108,56 @@ export function listCodeFiles(root) {
   const roles = {};
   if (selected.files.includes("package.json")) roles["package.json"] = packageRole(root);
   return { files: selected.files, roles, truncated: selected.truncated };
+}
+
+const MARK_SKIP = new Set(["node_modules", ".git", "dist", "build", ".next", "target", ".venv", "vendor", "__pycache__", ".praxis"]);
+const MARK_FILE_CAP = 5000;
+const MARK_DEPTH_CAP = 20;
+const MARK_BYTE_CAP = 1024 * 1024;
+
+export function findMarkedFiles(root) {
+  const files = [];
+  let seen = 0;
+  let truncated = false;
+  function walk(directory, depth) {
+    if (seen > MARK_FILE_CAP) return;
+    let entries;
+    try {
+      entries = readdirSync(directory, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (seen > MARK_FILE_CAP) return;
+      if (MARK_SKIP.has(entry.name)) continue;
+      const full = path.join(directory, entry.name);
+      if (entry.isDirectory()) {
+        if (depth >= MARK_DEPTH_CAP) {
+          truncated = true;
+          continue;
+        }
+        walk(full, depth + 1);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      seen += 1;
+      if (seen > MARK_FILE_CAP) {
+        truncated = true;
+        return;
+      }
+      let source;
+      try {
+        if (statSync(full).size > MARK_BYTE_CAP) continue;
+        source = readFileSync(full);
+      } catch {
+        continue;
+      }
+      if (source.includes(0)) continue;
+      if (source.includes("TODO(praxis:")) files.push(path.relative(root, full).split(path.sep).join("/"));
+    }
+  }
+  walk(root, 0);
+  return { files, truncated };
 }
 
 export function packageFrameworks(root) {
