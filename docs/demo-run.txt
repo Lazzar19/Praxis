@@ -86,7 +86,7 @@ Function: saveExpense
 {
   "permission": "deny",
   "user_message": "Praxis left TODO(praxis:Where the data lives) for you to write.",
-  "agent_message": "The marked function is the student's. Do not remove TODO(praxis:Where the data lives) and do not rewrite their function."
+  "agent_message": "The marked function is the student's. Edit outside its body, or ask them to write it."
 }
 
 === 6 Student implements (file on disk, then stop) ===
